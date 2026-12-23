@@ -17,33 +17,100 @@ The picture above comes from simulated data.
 - **Surface**: Flat, matte and plain. The camera sees about 1060 x 790 mm at this height.
 - **Test boxes**: Three boxes of different sizes, measured with a ruler.
 
-## Install
+## Install on the kit
+
+Open a terminal on the kit. Copy one command at a time, press Enter and wait for it to finish before the next one. Keep them in order and in the same terminal window.
+
+**1. Download the project**
+
+```
+git clone https://github.com/Yonugy/arducam
+```
+
+**2. Go into the folder**
+
+```
+cd arducam
+```
+
+**3. Create a separate Python space**
 
 ```
 python3 -m venv .venv
+```
+
+**4. Turn it on.** You should see `(.venv)` at the start of the line after this.
+
+```
 source .venv/bin/activate
+```
+
+**5. Install the packages.** This one may take a few minutes.
+
+```
 pip install -r requirements.txt
+```
+
+**6. Check the install.** This does not use the camera.
+
+```
+python box_measure.py demo
 ```
 
 Do not run Arducam's `Install_dependencies.sh` on the kit. It changes the camera settings of the Pi, which the kit already has set up.
 
-## Use
+## Every time you open a new terminal
 
-| Step | Command | What it does |
-|---|---|---|
-| 1 | `python box_measure.py demo` | Checks the install without a camera |
-| 2 | `python box_measure.py setup` | Learns where the empty surface is |
-| 3 | `python box_measure.py calibrate --size 200 150 100` | Learns from a box of known size in mm, run once per box |
-| 4 | `python box_measure.py measure` | Measures the object |
+Run these two first.
 
-Add `--truth 250 180 120` to `measure` to log the error to `results.csv`.
+```
+cd ~/arducam
+```
 
-Do not move the camera after step 2. If it moves, run step 2 again and then calibrate with `--reset`.
+```
+source .venv/bin/activate
+```
+
+## Measure an object
+
+**1. Learn the surface.** Clear the surface first. Do not move the camera after this.
+
+```
+python box_measure.py setup
+```
+
+**2. Learn from a box of known size.** Change the numbers to the real length, width and height in mm. Run it once for each test box.
+
+```
+python box_measure.py calibrate --size 200 150 100
+```
+
+**3. Measure any object.** The marked picture is saved as `result.png`.
+
+```
+python box_measure.py measure
+```
+
+**4. Measure and log the error.** Use this when you know the real size. Each run adds a line to `results.csv`.
+
+```
+python box_measure.py measure --truth 250 180 120
+```
+
+If the camera moves, run `setup` again and then add `--reset` to the first `calibrate` command.
+
+## Get the latest version
+
+Run this inside the `arducam` folder.
+
+```
+git pull
+```
 
 ## If the camera does not open
 
 - **Another program**: Close any other camera program first.
-- **Camera number**: Try `--device 1`.
+- **Camera number**: Add `--device 1` to the command, for example `python box_measure.py setup --device 1`. If it works, add it to every `calibrate` and `measure` command too.
 - **Saved frames**: Use `--raw <folder>` with frames saved by Arducam's point cloud demo. The top of `box_measure.py` explains how.
 
 ## Limits
