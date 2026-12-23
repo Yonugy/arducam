@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# written by box_measure.py while you use it
+setup.json
+setup_mask.npy
+calib.json
+result.png
+/demo_result.png
+last_capture.npz
+results.csv
+*.raw
