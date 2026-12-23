@@ -97,7 +97,8 @@ class Live:
                 recent, seen = list(self.frames)[-5:], self.count
             if self.error:
                 return
-            if not recent or self.setup is None or self.busy.locked():
+            if (not recent or self.setup is None or self.busy.locked()
+                    or self.setup["tilt_deg"] > bm.MAX_TILT):
                 self.found = None
                 time.sleep(0.05)
                 continue
@@ -105,7 +106,7 @@ class Live:
                 r, _, corners, first = bm.do_measure(
                     np.stack([f[1] for f in recent]), np.stack([f[2] for f in recent]),
                     self.setup, self.mask, bm.load_json(os.path.join(self.folder, "calib.json")))
-                self.found, self.note = (r, corners, first), "; ".join(r["warnings"])
+                self.found, self.note = (r, corners, first), " ".join(r["warnings"])
             except bm.Problem:
                 self.found, self.note = None, "Nothing to measure yet. Place an object in the middle."
             except Exception as e:
@@ -150,6 +151,8 @@ class Live:
                             warnings=bm.setup_warnings(s))
             if self.setup is None:
                 raise bm.Problem("Learn the empty surface first.")
+            if self.setup["tilt_deg"] > bm.MAX_TILT:
+                raise bm.Problem(bm.setup_problem(self.setup))
             if action == "calibrate":
                 if not size:
                     raise bm.Problem("Type the real length, width and height first.")
@@ -178,6 +181,7 @@ class Live:
         f, calib = self.found, bm.load_json(os.path.join(self.folder, "calib.json"))
         return dict(error=self.error, fps=round(self.fps, 1), ready=self.setup is not None,
                     boxes=len(calib["samples"]) if calib else 0, note=self.note if self.setup else "",
+                    fix=bm.setup_problem(self.setup) if self.setup else "",
                     size="{length:.0f} x {width:.0f} x {height:.0f} mm".format(**f[0]) if f else "",
                     simulated=isinstance(self.camera, FakeCamera))
 
@@ -292,7 +296,8 @@ $('cap').textContent=s.ready?'Height above the surface. Yellow is 300 mm, dark p
 n.className='';if(s.error){n.className='bad';n.textContent='Camera problem: '+s.error}
 else if(busy)n.textContent='Working, keep everything still';
 else if(!s.ready){n.className='warn';n.textContent='Clear the surface, then press Learn empty surface.'}
-else if(s.size)n.textContent='Rough size now: '+s.size+(s.note?'. '+s.note:'');else{n.className='warn';n.textContent=s.note}
+else if(s.fix){n.className='bad';n.textContent=s.fix}
+else if(s.size)n.textContent='Rough size now: '+s.size+(s.note?'. Check: '+s.note:'');else{n.className='warn';n.textContent=s.note}
 }catch(e){$('now').className='bad';$('now').textContent='Lost contact with the program. Is it still running?'}setTimeout(tick,500)}tick();
 function show(r){const d=$('say');d.replaceChildren();const add=(t,x,c)=>{const e=document.createElement(t);e.textContent=x;if(c)e.className=c;d.append(e)};
 add('h2',r.title);(r.lines||[]).forEach(x=>add('p',x));(r.warnings||[]).forEach(x=>add('p','Check: '+x,'w'));

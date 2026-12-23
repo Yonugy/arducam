@@ -1,6 +1,6 @@
 # B0548 Object Measure
 
-Proof of concept that measures one object with the Arducam RGBD ToF Camera Kit B0548. The camera looks straight down at a flat surface and the program gives the length, width, height and volume of the object on it. It is meant for objects up to 300 mm on each side.
+Proof of concept that measures one object with the Arducam RGBD ToF Camera Kit B0548. The camera looks down at a flat surface and the program gives the length, width, height and volume of the object on it. It is meant for objects up to 300 mm on each side.
 
 ![Live view page with a simulated object](docs/live_view.png)
 
@@ -9,11 +9,11 @@ The picture above shows the live view page with a simulated object.
 ## Status
 
 - **Simulated data**: Working. Sizes came out within about 2 mm.
-- **Real camera**: Not tested yet.
+- **Real camera**: Opens and shows a live picture at about 11 frames per second. Accuracy not tested yet.
 
 ## Physical setup
 
-- **Camera height**: 850 mm above the surface, pointing straight down.
+- **Camera position**: Above the surface and looking down, about 850 mm away. Straight down is best. A slant of up to about 45 degrees also works in simulation, for example 600 mm high and 600 mm back from the object. A camera standing on the same table and looking sideways does not work.
 - **Surface**: Flat, matte and plain. The camera sees about 1060 x 790 mm at this height.
 - **Test boxes**: Three boxes of different sizes, measured with a ruler.
 

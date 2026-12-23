@@ -2,7 +2,7 @@
 """
 box_measure.py - proof of concept: measure one object with the Arducam B0548.
 
-The camera looks straight down at a flat, matte surface. The program finds the
+The camera looks down at a flat, matte surface. The program finds the
 surface, finds whatever stands on it, then prints length, width, height, volume.
 Built for objects up to 300 mm on each side. It uses the depth sensor only.
 
@@ -41,6 +41,7 @@ import numpy as np
 # ---- settings you may want to change -------------------------------------
 FRAMES = 30            # frames combined per measurement (about 4 to 5 s at 7 fps)
 MIN_CONFIDENCE = 30    # same default as Arducam's example
+MAX_TILT = 50.0        # degrees from straight down, more than this cannot see the top well
 MIN_HEIGHT = 10.0      # mm, anything lower than this counts as surface
 MAX_OBJECT = 300.0     # mm, size this proof of concept is meant for
 NEAR_MIN, NEAR_MAX = 200.0, 1250.0   # mm, near mode limits from Arducam
@@ -277,15 +278,23 @@ def report_setup(s):
         print("Warning:", w)
 
 
+def setup_problem(s):
+    """The one thing that must be fixed before any measurement makes sense, or ''."""
+    if s["tilt_deg"] > MAX_TILT:
+        return (f"The camera is looking sideways ({s['tilt_deg']:.0f} degrees from straight down). "
+                "Put it above the surface, looking down, clear the surface and learn it again.")
+    if s.get("something_there"):
+        return ("Something was on the surface when it was learned. "
+                "Clear the surface and learn it again.")
+    return ""
+
+
 def setup_warnings(s):
-    out = []
-    if s["something_there"]:
-        out.append("There seems to be something on the surface. Clear it and learn the surface again.")
-    if not 800 <= s["camera_height_mm"] <= 950:
-        out.append("For objects up to 300 mm, place the camera 800 to 950 mm above "
-                   "the surface (850 is a good start).")
-    if s["tilt_deg"] > 8:
-        out.append("The camera is tilted. Point it straight down as best you can.")
+    out = [setup_problem(s)] if setup_problem(s) else []
+    away = s["camera_height_mm"] / max(0.05, np.cos(np.radians(s["tilt_deg"])))
+    if s["tilt_deg"] <= MAX_TILT and not 780 <= away <= 980:
+        out.append(f"The surface is {away:.0f} mm away in the middle of the view. For objects "
+                   "up to 300 mm, 800 to 950 mm is best.")
     if s["flatness_mm"] > 6:
         out.append("The surface does not look flat. Check for shine, clutter or a "
                    "surface that is too dark.")
