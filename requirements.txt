@@ -1,3 +1,8 @@
-ArducamDepthCamera
 opencv-python
-numpy<2
+
+# On the kit (Linux). Arducam's camera package has no Windows version and needs numpy 1.x.
+ArducamDepthCamera; sys_platform == "linux"
+numpy<2; sys_platform == "linux"
+
+# On a Windows or Mac laptop. Enough for the demo and for files saved by the kit.
+numpy; sys_platform != "linux"

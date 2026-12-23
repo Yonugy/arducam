@@ -17,9 +17,27 @@ The picture above comes from simulated data.
 - **Surface**: Flat, matte and plain. The camera sees about 1060 x 790 mm at this height.
 - **Test boxes**: Three boxes of different sizes, measured with a ruler.
 
+## Connect to the kit from a laptop
+
+The camera is wired to the Pi inside the kit, so the program must run on the kit. A laptop is only used to type the commands. Both must be on the same network and SSH must be turned on in the kit.
+
+**1. On the kit, find its address**
+
+```
+hostname -I
+```
+
+**2. On the laptop, connect to it.** Change the numbers to the address from step 1.
+
+```
+ssh pi@192.168.1.50
+```
+
+The line should now start with `pi@` and not `PS C:\`. Every command typed here runs on the kit.
+
 ## Install on the kit
 
-Open a terminal on the kit. Copy one command at a time, press Enter and wait for it to finish before the next one. Keep them in order and in the same terminal window.
+Check that the line starts with `pi@`. Copy one command at a time, press Enter and wait for it to finish before the next one. Keep them in order and in the same terminal window.
 
 **1. Download the project**
 
@@ -105,6 +123,26 @@ Run this inside the `arducam` folder.
 
 ```
 git pull
+```
+
+## Try the demo on a Windows laptop
+
+This is optional. Only `demo` works here because the laptop has no camera. Run these in PowerShell inside the `arducam` folder.
+
+```
+python -m venv .venv
+```
+
+```
+.venv\Scripts\activate
+```
+
+```
+pip install -r requirements.txt
+```
+
+```
+python box_measure.py demo
 ```
 
 ## If the camera does not open

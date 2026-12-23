@@ -58,6 +58,9 @@ def default_lens(w, h):
 
 
 def frames_from_camera(count, device):
+    if not sys.platform.startswith("linux"):
+        raise Problem("The camera is wired to the Pi inside the kit, so run this on the kit, "
+                      "not on this computer.\nOnly the demo command works here.")
     try:
         import ArducamDepthCamera as ac
     except ImportError as e:
