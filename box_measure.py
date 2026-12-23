@@ -6,6 +6,8 @@ The camera looks straight down at a flat, matte surface. The program finds the
 surface, finds whatever stands on it, then prints length, width, height, volume.
 Built for objects up to 300 mm on each side. It uses the depth sensor only.
 
+To see what the camera sees, use live_view.py instead. It can do all the steps below.
+
 ORDER TO RUN
   python3 box_measure.py demo                          no camera needed, simulated
   python3 box_measure.py setup                         surface must be EMPTY
@@ -57,64 +59,88 @@ def default_lens(w, h):
     return [float(f), float(f), w / 2.0, h / 2.0]
 
 
-def frames_from_camera(count, device):
-    if not sys.platform.startswith("linux"):
-        raise Problem("The camera is wired to the Pi inside the kit, so run this on the kit, "
-                      "not on this computer.\nOnly the demo command works here.")
-    try:
-        import ArducamDepthCamera as ac
-    except ImportError as e:
-        raise Problem(f"Cannot load Arducam's Python package ({e}).\n"
-                      "Install it in a virtual environment:\n"
-                      '  python3 -m pip install ArducamDepthCamera opencv-python "numpy<2"')
-    cam = ac.ArducamCamera()
-    ret = cam.open(ac.Connection.CSI, device)
-    if ret != 0:
-        raise Problem(f"Camera did not open (code {ret}). Close other camera programs, "
-                      "or try --device 1, 2 ... or use --raw.")
-    started = False
-    try:
-        if cam.getCameraInfo().device_type == ac.DeviceType.VGA:
-            # Near mode: single frequency, 0.2 to 1.25 m. Must be set before start.
-            if cam.setControl(ac.Control.MODE, int(ac.TofWorkMode.SINGLE_FREQ)) != 0:
-                print("Warning: could not switch to near mode.")
-        else:
-            print("Warning: this does not look like the VGA depth sensor of the B0548.")
-            cam.setControl(ac.Control.RANGE, 2000)
-        ret = cam.start(ac.FrameType.DEPTH)
+class Camera:
+    """The B0548 depth sensor. read() gives depth (mm), confidence and a grey picture."""
+
+    def __init__(self, device=0):
+        if not sys.platform.startswith("linux"):
+            raise Problem("The camera is wired to the Pi inside the kit, so run this on the kit, "
+                          "not on this computer.\nOnly the demo and simulate options work here.")
+        try:
+            import ArducamDepthCamera as ac
+        except ImportError as e:
+            raise Problem(f"Cannot load Arducam's Python package ({e}).\n"
+                          "Install it in a virtual environment:\n"
+                          "  python3 -m pip install -r requirements.txt")
+        self.ac, self.started, self.lens = ac, False, None
+        self.cam = cam = ac.ArducamCamera()
+        ret = cam.open(ac.Connection.CSI, device)
         if ret != 0:
-            raise Problem(f"Camera did not start (code {ret}).")
-        started = True
-
-        depth, conf, skip, misses = [], [], 5, 0
-        while len(depth) < count:
-            frame = cam.requestFrame(2000)
-            if frame is None or not isinstance(frame, ac.DepthData):
-                misses += 1
-                if misses > 10:
-                    raise Problem("The camera opened but is not sending depth frames.")
-                continue
-            if skip:
-                skip -= 1
+            raise Problem(f"Camera did not open (code {ret}). Close other camera programs, "
+                          "or try --device 1, 2 ...")
+        try:
+            if cam.getCameraInfo().device_type == ac.DeviceType.VGA:
+                # Near mode: single frequency, 0.2 to 1.25 m. Must be set before start.
+                if cam.setControl(ac.Control.MODE, int(ac.TofWorkMode.SINGLE_FREQ)) != 0:
+                    print("Warning: could not switch to near mode.")
             else:
-                depth.append(np.array(frame.depth_data, np.float32, copy=True))
-                conf.append(np.array(frame.confidence_data, np.float32, copy=True))
-            cam.releaseFrame(frame)
+                print("Warning: this does not look like the VGA depth sensor of the B0548.")
+                cam.setControl(ac.Control.RANGE, 2000)
+            ret = cam.start(ac.FrameType.DEPTH)
+            if ret != 0:
+                raise Problem(f"Camera did not start (code {ret}).")
+            self.started = True
+            for _ in range(5):                       # the first frames are not steady yet
+                self.read()
+        except BaseException:
+            self.close()
+            raise
 
-        h, w = depth[0].shape
-        lens = [cam.getControl(c) / 100.0 for c in (
-            ac.Control.INTRINSIC_FX, ac.Control.INTRINSIC_FY,
-            ac.Control.INTRINSIC_CX, ac.Control.INTRINSIC_CY)]
-        ok = (0.4 * w < lens[0] < 2 * w and 0.4 * w < lens[1] < 2 * w
-              and 0.3 * w < lens[2] < 0.7 * w and 0.3 * h < lens[3] < 0.7 * h)
-        if not ok:
-            print(f"Warning: lens values from the camera look wrong {lens}. "
-                  "Using values worked out from the 64 degree view instead.")
-            lens = default_lens(w, h)
-        return np.stack(depth), np.stack(conf), lens
+    def read(self):
+        ac = self.ac
+        for _ in range(10):
+            frame = self.cam.requestFrame(2000)
+            if frame is not None and isinstance(frame, ac.DepthData):
+                break
+        else:
+            raise Problem("The camera opened but is not sending depth frames.")
+        depth = np.array(frame.depth_data, np.float32, copy=True)
+        conf = np.array(frame.confidence_data, np.float32, copy=True)
+        try:
+            grey = np.array(frame.amplitude_data, np.float32, copy=True)
+            if grey.shape != depth.shape:
+                grey = conf
+        except Exception:                            # not every sensor sends this picture
+            grey = conf
+        self.cam.releaseFrame(frame)
+        if self.lens is None:
+            self.lens = self._read_lens(*depth.shape)
+        return depth, conf, grey
+
+    def _read_lens(self, h, w):
+        c = self.ac.Control
+        lens = [self.cam.getControl(k) / 100.0 for k in (
+            c.INTRINSIC_FX, c.INTRINSIC_FY, c.INTRINSIC_CX, c.INTRINSIC_CY)]
+        if (0.4 * w < lens[0] < 2 * w and 0.4 * w < lens[1] < 2 * w
+                and 0.3 * w < lens[2] < 0.7 * w and 0.3 * h < lens[3] < 0.7 * h):
+            return lens
+        print(f"Warning: lens values from the camera look wrong {lens}. "
+              "Using values worked out from the 64 degree view instead.")
+        return default_lens(w, h)
+
+    def close(self):
+        if self.started:
+            self.cam.stop()
+            self.started = False
+        self.cam.close()
+
+
+def frames_from_camera(count, device):
+    cam = Camera(device)
+    try:
+        got = [cam.read() for _ in range(count)]
+        return np.stack([g[0] for g in got]), np.stack([g[1] for g in got]), cam.lens
     finally:
-        if started:
-            cam.stop()
         cam.close()
 
 
@@ -223,6 +249,10 @@ def do_setup(depth, conf, lens):
     (n, off, rms, share), radial = fits[0]
     pts = to_points(d, lens, radial)
     height = pts @ n + off
+    # Anything standing in the middle of the view means the surface was not empty.
+    r, c = d.shape[0] // 5, d.shape[1] // 5
+    raised = np.where(np.isfinite(height), height > 15, False)[r:-r, c:-c].astype(np.uint8)
+    blobs = cv2.connectedComponentsWithStats(raised)[2][1:, cv2.CC_STAT_AREA]
     mask = (np.abs(height) < 25).astype(np.uint8)
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
     count, lab, stats, _ = cv2.connectedComponentsWithStats(mask)
@@ -231,7 +261,8 @@ def do_setup(depth, conf, lens):
     tilt = float(np.degrees(np.arccos(min(1.0, -n[2]))))
     info = dict(normal=n.tolist(), offset=off, radial=bool(radial), lens=list(map(float, lens)),
                 shape=list(d.shape), flatness_mm=rms, tilt_deg=tilt, camera_height_mm=off,
-                surface_share=float(mask.mean()))
+                surface_share=float(mask.mean()),
+                something_there=bool(len(blobs) and blobs.max() > 150))
     return info, mask
 
 
@@ -242,17 +273,25 @@ def report_setup(s):
     print(f"View filled by the surface  : {s['surface_share'] * 100:.0f} %")
     print(f"Depth type found            : "
           f"{'straight-line' if s['radial'] else 'along camera axis'}")
-    h = s["camera_height_mm"]
-    if not 800 <= h <= 950:
-        print("Warning: for objects up to 300 mm, place the camera 800 to 950 mm above "
-              "the surface (850 is a good start).")
+    for w in setup_warnings(s):
+        print("Warning:", w)
+
+
+def setup_warnings(s):
+    out = []
+    if s["something_there"]:
+        out.append("There seems to be something on the surface. Clear it and learn the surface again.")
+    if not 800 <= s["camera_height_mm"] <= 950:
+        out.append("For objects up to 300 mm, place the camera 800 to 950 mm above "
+                   "the surface (850 is a good start).")
     if s["tilt_deg"] > 8:
-        print("Warning: the camera is tilted. Point it straight down as best you can.")
+        out.append("The camera is tilted. Point it straight down as best you can.")
     if s["flatness_mm"] > 6:
-        print("Warning: the surface does not look flat. Check for shine, clutter or a "
-              "surface that is too dark.")
+        out.append("The surface does not look flat. Check for shine, clutter or a "
+                   "surface that is too dark.")
     if s["surface_share"] < 0.7:
-        print("Warning: the surface fills only part of the view. Keep objects in the middle.")
+        out.append("The surface fills only part of the view. Keep objects in the middle.")
+    return out
 
 
 # ======================= step 2: measure ===================================
@@ -396,13 +435,12 @@ def do_measure(depth, conf, setup, mask, calib=None):
         height, corners, bool(A >= B)
 
 
-def report(r, truth=None):
+def report(r):
     print(f"\nLength : {r['length']:.0f} mm\nWidth  : {r['width']:.0f} mm\n"
           f"Height : {r['height']:.0f} mm\nVolume : {r['volume_l']:.2f} litres")
     print(f"Shape  : {'box-like' if r['box_like'] else 'not a box (size is the box around it)'}")
-    if truth:
-        err = [r["length"] - truth[0], r["width"] - truth[1], r["height"] - truth[2]]
-        print("Error  : length {:+.1f}, width {:+.1f}, height {:+.1f} mm".format(*err))
+    if "error" in r:
+        print("Error  : length {:+.1f}, width {:+.1f}, height {:+.1f} mm".format(*r["error"]))
     for w in r["warnings"]:
         print("Warning:", w)
 
@@ -515,16 +553,71 @@ def do_demo(args):
     print("\nPicture saved: demo_result.png")
 
 
-# ======================= command line ======================================
-def load_json(path, missing):
+# ======================= files, shared with live_view.py ===================
+def load_json(path):
     if not os.path.exists(path):
-        if missing:
-            raise Problem(missing)
         return None
     with open(path) as fh:
         return json.load(fh)
 
 
+def save_json(path, data):
+    with open(path, "w") as fh:
+        json.dump(data, fh, indent=1)
+
+
+def load_setup(folder):
+    setup, mask = load_json(os.path.join(folder, "setup.json")), os.path.join(folder, "setup_mask.npy")
+    if not setup or not os.path.exists(mask):
+        return None, None
+    return setup, np.load(mask)
+
+
+def run_setup(depth, conf, lens, folder):
+    setup, mask = do_setup(depth, conf, lens)
+    np.save(os.path.join(folder, "setup_mask.npy"), mask)
+    save_json(os.path.join(folder, "setup.json"), setup)
+    return setup, mask
+
+
+def true_size(size):
+    return sorted(size[:2], reverse=True) + [size[2]]
+
+
+def run_calibrate(depth, conf, setup, mask, size, folder, reset=False):
+    true, path = true_size(size), os.path.join(folder, "calib.json")
+    r = do_measure(depth, conf, setup, mask)[0]              # measured without correction
+    got = [r["length"], r["width"], r["height"]]
+    if any(abs(g - t) > max(15, 0.15 * t) for g, t in zip(got, true)):
+        raise Problem("Measured {:.0f} x {:.0f} x {:.0f} mm. ".format(*got)
+                      + "That is too far from the size you typed, so nothing was saved. "
+                      "Check the numbers, the setup and the object.")
+    old = None if reset else load_json(path)
+    calib = fit_calibration((old["samples"] if old else []) + [dict(measured=got, true=true)])
+    save_json(path, calib)
+    return r, calib
+
+
+def run_measure(depth, conf, setup, mask, folder, size=None):
+    r, height, corners, first = do_measure(depth, conf, setup, mask,
+                                           load_json(os.path.join(folder, "calib.json")))
+    draw(os.path.join(folder, "result.png"), r, height, corners, first)
+    if size:
+        truth, got = true_size(size), [r["length"], r["width"], r["height"]]
+        r["error"] = [g - t for g, t in zip(got, truth)]
+        path = os.path.join(folder, "results.csv")
+        new = not os.path.exists(path)
+        with open(path, "a", newline="") as fh:
+            wr = csv.writer(fh)
+            if new:
+                wr.writerow(["time", "true_L", "true_W", "true_H", "L", "W", "H",
+                             "err_L", "err_W", "err_H", "litres"])
+            wr.writerow([time.strftime("%Y-%m-%d %H:%M:%S"), *truth, *(f"{g:.1f}" for g in got),
+                         *(f"{e:.1f}" for e in r["error"]), f"{r['volume_l']:.3f}"])
+    return r
+
+
+# ======================= command line ======================================
 def main():
     ap = argparse.ArgumentParser(description="Measure one object with the Arducam B0548.")
     ap.add_argument("command", choices=["demo", "setup", "calibrate", "measure"])
@@ -545,57 +638,33 @@ def main():
     if args.command == "demo":
         return do_demo(args)
     if args.command == "setup":
-        setup, mask = do_setup(*get_frames(args))
-        np.save(args.file("setup_mask.npy"), mask)
-        with open(args.file("setup.json"), "w") as fh:
-            json.dump(setup, fh, indent=1)
+        setup, _ = run_setup(*get_frames(args), args.folder)
         report_setup(setup)
         if os.path.exists(args.file("calib.json")):
             print("Note: if the camera moved, calibrate again with --reset.")
         return print("\nSetup saved. Do not move the camera now.")
 
-    setup = load_json(args.file("setup.json"), "Run setup first, with the surface empty.")
-    mask = np.load(args.file("setup_mask.npy"))
+    setup, mask = load_setup(args.folder)
+    if not setup:
+        raise Problem("Run setup first, with the surface empty.")
 
     if args.command == "calibrate":
         if not args.size:
             raise Problem("Add the real size, for example: calibrate --size 200 150 100")
-        true = sorted(args.size[:2], reverse=True) + [args.size[2]]
         depth, conf, _ = get_frames(args)
-        r = do_measure(depth, conf, setup, mask)[0]          # measured without correction
-        got = [r["length"], r["width"], r["height"]]
-        print("Measured before correction: {:.1f} x {:.1f} x {:.1f} mm".format(*got))
+        r, calib = run_calibrate(depth, conf, setup, mask, args.size, args.folder, args.reset)
+        print("Measured before correction: {length:.1f} x {width:.1f} x {height:.1f} mm".format(**r))
         for w in r["warnings"]:
             print("Warning:", w)
-        if any(abs(g - t) > max(15, 0.15 * t) for g, t in zip(got, true)):
-            raise Problem("That is too far from the size you typed, so nothing was saved. "
-                          "Check the numbers, the setup and the object.")
-        old = None if args.reset else load_json(args.file("calib.json"), None)
-        calib = fit_calibration((old["samples"] if old else []) + [dict(measured=got, true=true)])
-        with open(args.file("calib.json"), "w") as fh:
-            json.dump(calib, fh, indent=1)
         return print(f"Saved. Calibration now uses {len(calib['samples'])} box(es).")
 
-    calib = load_json(args.file("calib.json"), None)
-    if not calib:
+    if not os.path.exists(args.file("calib.json")):
         print("Note: not calibrated yet, so expect a bigger error.")
     depth, conf, _ = get_frames(args)
-    r, hm, corners, first = do_measure(depth, conf, setup, mask, calib)
-    truth = sorted(args.truth[:2], reverse=True) + [args.truth[2]] if args.truth else None
-    report(r, truth)
-    draw(args.file("result.png"), r, hm, corners, first)
+    r = run_measure(depth, conf, setup, mask, args.folder, args.truth)
+    report(r)
     print("Picture saved: result.png")
-    if truth:
-        path = args.file("results.csv")
-        new = not os.path.exists(path)
-        with open(path, "a", newline="") as fh:
-            wr = csv.writer(fh)
-            if new:
-                wr.writerow(["time", "true_L", "true_W", "true_H", "L", "W", "H",
-                             "err_L", "err_W", "err_H", "litres"])
-            got = [r["length"], r["width"], r["height"]]
-            wr.writerow([time.strftime("%Y-%m-%d %H:%M:%S"), *truth, *(f"{g:.1f}" for g in got),
-                         *(f"{g - t:.1f}" for g, t in zip(got, truth)), f"{r['volume_l']:.3f}"])
+    if args.truth:
         print("Logged to results.csv")
 
 

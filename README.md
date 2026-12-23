@@ -2,9 +2,9 @@
 
 Proof of concept that measures one object with the Arducam RGBD ToF Camera Kit B0548. The camera looks straight down at a flat surface and the program gives the length, width, height and volume of the object on it. It is meant for objects up to 300 mm on each side.
 
-![Sample result from simulated data](docs/demo_result.png)
+![Live view page with a simulated object](docs/live_view.png)
 
-The picture above comes from simulated data.
+The picture above shows the live view page with a simulated object.
 
 ## Status
 
@@ -30,10 +30,10 @@ hostname -I
 **2. On the laptop, connect to it.** Change the numbers to the address from step 1.
 
 ```
-ssh pi@192.168.1.50
+ssh -L 8000:localhost:8000 pi@192.168.1.50
 ```
 
-The line should now start with `pi@` and not `PS C:\`. Every command typed here runs on the kit.
+The line should now start with `pi@` and not `PS C:\`. Every command typed here runs on the kit. The `-L` part lets the laptop open the live view page.
 
 ## Install on the kit
 
@@ -89,7 +89,35 @@ cd ~/arducam
 source .venv/bin/activate
 ```
 
-## Measure an object
+## Live view
+
+This shows what the camera sees and lets you measure from the same page.
+
+**1. Start it on the kit**
+
+```
+python live_view.py
+```
+
+**2. Open the page in a browser**, on the laptop or on the kit's own screen.
+
+```
+http://localhost:8000
+```
+
+**3. Use the buttons in order**
+
+- **Learn empty surface**: Clear the surface first. Do not move the camera after this.
+- **Calibrate**: Place a box of known size, type its real size and press the button. Repeat with other boxes.
+- **Measure**: Place any object and press the button. If you also type its real size, the error is added to `results.csv`.
+
+The left picture is the grey infrared picture from the depth sensor. It is not in colour, but it is the exact view used for measuring. Red areas cannot be measured. Press `Ctrl + C` in the terminal to stop.
+
+To see the colour camera, stop the live view and run Arducam's own `run-rgbd` on the kit's screen.
+
+## Measure without the live view
+
+These commands do the same steps in the terminal. Stop the live view first, because only one program can use the camera.
 
 **1. Learn the surface.** Clear the surface first. Do not move the camera after this.
 
@@ -127,7 +155,7 @@ git pull
 
 ## Try the demo on a Windows laptop
 
-This is optional. Only `demo` works here because the laptop has no camera. Run these in PowerShell inside the `arducam` folder.
+This is optional. Only made-up data works here because the laptop has no camera. Run these in PowerShell inside the `arducam` folder.
 
 ```
 python -m venv .venv
@@ -142,13 +170,15 @@ pip install -r requirements.txt
 ```
 
 ```
-python box_measure.py demo
+python live_view.py --simulate
 ```
+
+Then open `http://localhost:8000` in the browser. Press `Swap simulated object` to change what is on the surface.
 
 ## If the camera does not open
 
 - **Another program**: Close any other camera program first.
-- **Camera number**: Add `--device 1` to the command, for example `python box_measure.py setup --device 1`. If it works, add it to every `calibrate` and `measure` command too.
+- **Camera number**: Add `--device 1` to the command, for example `python live_view.py --device 1`.
 - **Saved frames**: Use `--raw <folder>` with frames saved by Arducam's point cloud demo. The top of `box_measure.py` explains how.
 
 ## Limits
