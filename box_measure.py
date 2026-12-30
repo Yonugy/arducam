@@ -54,6 +54,10 @@ class Problem(Exception):
     """Something the user can fix. Shown as plain text."""
 
 
+class SurfaceLost(Problem):
+    """The learned surface is no longer where it was, so no size can be trusted."""
+
+
 # ======================= getting depth frames ==============================
 def default_lens(w, h):
     f = w / (2 * np.tan(np.radians(FOV_H / 2)))
@@ -325,6 +329,13 @@ def do_measure(depth, conf, setup, mask, calib=None):
     pts = to_points(d, lens, setup["radial"])
     height = (pts @ n + setup["offset"]).astype(np.float32)
     warnings = []
+
+    # Most of the view must still be the empty surface. If not, every number is meaningless.
+    seen = np.isfinite(height) & (mask > 0)
+    if (np.abs(height[seen]) < 25).sum() < 0.2 * max(1, seen.sum()):
+        raise SurfaceLost("The camera cannot see the surface it learned. It was moved, or something "
+                          "fills the view. Place the camera about 850 mm above the surface, clear "
+                          "the surface and learn it again.")
 
     # Surface drift check: the empty part should still sit at height 0.
     around = height[(mask > 0) & (np.abs(height) < 20)]
