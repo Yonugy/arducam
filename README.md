@@ -17,9 +17,19 @@ The picture above shows the live view page with a simulated object.
 - **Surface**: Flat, matte and plain. The camera sees about 1060 x 790 mm at this height.
 - **Test boxes**: Three boxes of different sizes, measured with a ruler.
 
-## Connect to the kit from a laptop
+## Files
 
-The camera is wired to the Pi inside the kit, so the program must run on the kit. A laptop is only used to type the commands. Both must be on the same network and SSH must be turned on in the kit.
+Keep these together in one folder named `arducam` on the laptop.
+
+- **live_view.py**: The live view page with the buttons.
+- **box_measure.py**: Does the measuring. The live view needs it.
+- **requirements.txt**: The Python packages to install.
+- **README.md**: This guide.
+- **docs**: The picture used in this guide.
+
+## Copy the program to the kit
+
+The camera is wired to the Pi inside the kit, so the program must run on the kit. The laptop and the kit must be on the same network and SSH must be turned on in the kit.
 
 **1. On the kit, find its address**
 
@@ -27,7 +37,25 @@ The camera is wired to the Pi inside the kit, so the program must run on the kit
 hostname -I
 ```
 
-**2. On the laptop, connect to it.** Change the numbers to the address from step 1.
+**2. On the laptop, open a terminal in the `arducam` folder.** In File Explorer, right click inside the folder and choose Open in Terminal.
+
+**3. Make a folder on the kit.** Change the numbers to the address from step 1, here and in every command below.
+
+```
+ssh pi@192.168.1.50 mkdir -p arducam
+```
+
+**4. Copy the files**
+
+```
+scp box_measure.py live_view.py requirements.txt README.md pi@192.168.1.50:arducam/
+```
+
+Do not copy the `.venv` folder. The one made on Windows does not work on the kit.
+
+Without a network, copy the same four files with a USB drive into `/home/pi/arducam` on the kit.
+
+## Connect to the kit from the laptop
 
 ```
 ssh -L 8000:localhost:8000 pi@192.168.1.50
@@ -37,39 +65,33 @@ The line should now start with `pi@` and not `PS C:\`. Every command typed here 
 
 ## Install on the kit
 
-Check that the line starts with `pi@`. Copy one command at a time, press Enter and wait for it to finish before the next one. Keep them in order and in the same terminal window.
+Do this once. The kit needs internet for step 4. Check that the line starts with `pi@`. Copy one command at a time, press Enter and wait for it to finish before the next one. Keep them in order and in the same terminal window.
 
-**1. Download the project**
-
-```
-git clone https://github.com/Yonugy/arducam
-```
-
-**2. Go into the folder**
+**1. Go into the folder**
 
 ```
-cd arducam
+cd ~/arducam
 ```
 
-**3. Create a separate Python space**
+**2. Create a separate Python space**
 
 ```
 python3 -m venv .venv
 ```
 
-**4. Turn it on.** You should see `(.venv)` at the start of the line after this.
+**3. Turn it on.** You should see `(.venv)` at the start of the line after this.
 
 ```
 source .venv/bin/activate
 ```
 
-**5. Install the packages.** This one may take a few minutes.
+**4. Install the packages.** This one may take a few minutes.
 
 ```
 pip install -r requirements.txt
 ```
 
-**6. Check the install.** This does not use the camera.
+**5. Check the install.** This does not use the camera.
 
 ```
 python box_measure.py demo
@@ -145,13 +167,17 @@ python box_measure.py measure --truth 250 180 120
 
 If the camera moves, run `setup` again and then add `--reset` to the first `calibrate` command.
 
-## Get the latest version
+## Update the program on the kit
 
-Run this inside the `arducam` folder.
+**1.** Press `Ctrl + C` on the kit to stop the live view.
+
+**2.** On the laptop, open a terminal in the `arducam` folder and copy the files again. This replaces the old ones and keeps your calibration and results.
 
 ```
-git pull
+scp box_measure.py live_view.py requirements.txt README.md pi@192.168.1.50:arducam/
 ```
+
+**3.** Start the live view again on the kit. The old version keeps running until you do.
 
 ## Try the demo on a Windows laptop
 
