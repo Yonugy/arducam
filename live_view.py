@@ -107,7 +107,7 @@ class Live:
                     np.stack([f[1] for f in recent]), np.stack([f[2] for f in recent]),
                     self.setup, self.mask, bm.load_json(os.path.join(self.folder, "calib.json")))
                 self.found, self.note = (r, corners, first), " ".join(r["warnings"])
-            except bm.SurfaceLost as e:
+            except (bm.SurfaceLost, bm.NoReading) as e:
                 self.found, self.note = None, str(e)
             except bm.Problem:
                 self.found, self.note = None, "Nothing to measure yet. Place an object in the middle."

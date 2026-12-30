@@ -58,6 +58,10 @@ class SurfaceLost(Problem):
     """The learned surface is no longer where it was, so no size can be trusted."""
 
 
+class NoReading(Problem):
+    """Something is in view but the camera gets no distance from it."""
+
+
 # ======================= getting depth frames ==============================
 def default_lens(w, h):
     f = w / (2 * np.tan(np.radians(FOV_H / 2)))
@@ -296,9 +300,15 @@ def setup_problem(s):
 def setup_warnings(s):
     out = [setup_problem(s)] if setup_problem(s) else []
     away = s["camera_height_mm"] / max(0.05, np.cos(np.radians(s["tilt_deg"])))
-    if s["tilt_deg"] <= MAX_TILT and not 780 <= away <= 980:
-        out.append(f"The surface is {away:.0f} mm away in the middle of the view. For objects "
-                   "up to 300 mm, 800 to 950 mm is best.")
+    if s["tilt_deg"] <= MAX_TILT:
+        biggest = min(MAX_OBJECT, 0.45 * away, away - 250)    # must fit in view and not be too close
+        if biggest < 30:
+            out.append(f"The surface is only {away:.0f} mm away. Move the camera to at least 400 mm.")
+        elif away > 1000:
+            out.append(f"The surface is {away:.0f} mm away. Bring the camera closer than 1000 mm.")
+        elif biggest < MAX_OBJECT:
+            out.append(f"The surface is {away:.0f} mm away, so keep objects under "
+                       f"{biggest // 10 * 10:.0f} mm on every side.")
     if s["flatness_mm"] > 6:
         out.append("The surface does not look flat. Check for shine, clutter or a "
                    "surface that is too dark.")
@@ -308,6 +318,10 @@ def setup_warnings(s):
 
 
 # ======================= step 2: measure ===================================
+HOLE_TEXT = ("Something is in view but the camera gets no reading from it. It is closer than "
+             "200 mm to the camera, or very dark or shiny. Move the camera further away.")
+
+
 def strip_size(a, b, step=6.0):
     """Typical size along b, looked at in thin strips along a (steady for boxes)."""
     lo, hi = np.percentile(a, [10, 90])
@@ -350,6 +364,8 @@ def do_measure(depth, conf, setup, mask, calib=None):
     obj = cv2.morphologyEx(obj.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     count, lab, stats, _ = cv2.connectedComponentsWithStats(obj)
     if count < 2 or stats[1:, cv2.CC_STAT_AREA].max() < 80:
+        if (~np.isfinite(height) & (mask > 0)).sum() > 3000:
+            raise NoReading(HOLE_TEXT)
         raise Problem("No object found. Place it in the middle of the view. It must be "
                       f"taller than {MIN_HEIGHT:.0f} mm and not shiny, clear or very black.")
     areas = stats[1:, cv2.CC_STAT_AREA]
@@ -361,6 +377,13 @@ def do_measure(depth, conf, setup, mask, calib=None):
                        borderValue=0) == 0
     if (obj & border).sum() > 10:
         warnings.append("The object touches the edge of the usable view. Move it to the middle.")
+
+    # A big new hole in the readings is usually the object itself, held too close.
+    hole = (~np.isfinite(height) & (mask > 0)).astype(np.uint8)
+    hole = cv2.morphologyEx(hole, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    holes = cv2.connectedComponentsWithStats(hole)[2][1:, cv2.CC_STAT_AREA]
+    if len(holes) and holes.max() > max(1500, obj.sum()):
+        raise NoReading(HOLE_TEXT)
 
     # 2. Drop false "flying" pixels that float between the object edge and the surface.
     #    A real pixel has several neighbours at almost the same height.

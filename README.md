@@ -14,7 +14,9 @@ The picture above shows the live view page with a simulated object.
 ## Physical setup
 
 - **Camera position**: Above the surface and looking down, about 850 mm away. Straight down is best. A slant of up to about 45 degrees also works in simulation, for example 600 mm high and 600 mm back from the object. A camera standing on the same table and looking sideways does not work.
-- **Surface**: Flat, matte and plain. The camera sees about 1060 x 790 mm at this height.
+- **Easy way to mount it**: Lay the kit on the edge of a desk with the lens over the edge and pointing at the floor, then put something heavy on it. The object goes on the floor below.
+- **Closest distance**: The camera cannot read anything closer than 200 mm. For small objects the camera can be lower, down to about 400 mm above the surface.
+- **Surface**: Flat, matte and plain. The camera sees about 1060 x 790 mm from 850 mm away.
 - **Test boxes**: Three boxes of different sizes, measured with a ruler.
 
 ## Files
