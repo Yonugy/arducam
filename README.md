@@ -167,6 +167,70 @@ python box_measure.py measure --truth 250 180 120
 
 If the camera moves, run `setup` again and then add `--reset` to the first `calibrate` command.
 
+## See the 3D view in RViz
+
+RViz is the 3D viewer that comes with the kit. It shows the camera's points in 3D but does not measure anything.
+
+RViz opens a window, so do this on the kit with a screen, keyboard and mouse connected. The window does not appear on the laptop when you are connected with `ssh`. Stop the live view first, because only one program can use the camera.
+
+**1. Open a new terminal on the kit and load ROS 2.** ROS 2 is the robot software that RViz belongs to. The line should not start with `(.venv)`.
+
+```
+ros-setup
+```
+
+**2. Start the camera.** Leave this terminal open.
+
+```
+ros2 run arducam_rclcpp_rgbd_pointcloud rgbd_pointcloud
+```
+
+**3. Open a second terminal on the kit and load ROS 2 again**
+
+```
+ros-setup
+```
+
+**4. Open RViz**
+
+```
+rviz2
+```
+
+**5. Show the points.** In RViz, click `Add`, open the `By topic` tab, choose `PointCloud2` and click `OK`.
+
+To stop, close RViz and press `Ctrl + C` in the first terminal. The live view can use the camera again after that.
+
+### If RViz shows nothing
+
+RViz needs the right name in `Fixed Frame`, at the top left under `Global Options`. To find the name, open a third terminal and load ROS 2.
+
+```
+ros-setup
+```
+
+List what the camera is sending.
+
+```
+ros2 topic list -t
+```
+
+Find the line that ends with `PointCloud2` and note the name at the start of it. Put that name in place of `/point_cloud` below.
+
+```
+ros2 topic echo /point_cloud --once --field header.frame_id
+```
+
+Type the name it prints into `Fixed Frame`. If the points are too small to see, open `PointCloud2` in the list on the left and raise `Size (m)` to 0.005.
+
+### If RViz does not open
+
+For a RenderSystem error, Arducam's advice is to switch the display to X11. Run the command below, go to Advanced Options, then Wayland, choose X11 and restart the kit.
+
+```
+sudo raspi-config
+```
+
 ## Update the program on the kit
 
 **1.** Press `Ctrl + C` on the kit to stop the live view.
